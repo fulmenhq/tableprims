@@ -12,3 +12,9 @@
 /.limensafe/
 __pycache__/
 *.pyc
+# Output of a local fuzzing run. Corpora and failing inputs belong outside
+# the working tree; these entries only keep a stray run out of commits.
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+/fuzz/coverage/

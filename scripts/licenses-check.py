@@ -5,10 +5,14 @@ cargo-deny checks licences, but the version this repository uses leaves out
 dev-dependencies, so test-only crates would go unchecked. This check reads
 the whole graph from `cargo metadata` (every target, every dependency kind)
 and evaluates each package's SPDX expression against the allow list in
-deny.toml, which stays the one list. Workspace members are not checked.
-A package with no SPDX expression fails.
+deny.toml, which stays the one list, together with the licences that
+deny.toml's `exceptions` allow for that package. An exception names a
+package as `crate = "name@version"`, which binds it to that release, or by
+`name` alone. Workspace members
+are not checked. A package with no SPDX expression fails.
 
 Usage: licenses-check.py [--metadata FILE] [--deny FILE]
+                         [--manifest-path PATH [--all-features]]
 """
 
 import json
@@ -85,6 +89,7 @@ def allowed(expression, allow):
 def main(argv):
     metadata_file = None
     deny_file = ROOT / "deny.toml"
+    cargo_args = []
     arguments = list(argv)
     while arguments:
         flag = arguments.pop(0)
@@ -92,13 +97,23 @@ def main(argv):
             metadata_file = Path(arguments.pop(0))
         elif flag == "--deny" and arguments:
             deny_file = Path(arguments.pop(0))
+        elif flag == "--manifest-path" and arguments:
+            cargo_args += ["--manifest-path", arguments.pop(0)]
+        elif flag == "--all-features":
+            cargo_args.append("--all-features")
         else:
-            print(f"usage: {Path(__file__).name} [--metadata FILE] [--deny FILE]", file=sys.stderr)
+            print(f"usage: {Path(__file__).name} [--metadata FILE] [--deny FILE] "
+                  "[--manifest-path PATH [--all-features]]", file=sys.stderr)
             return 2
-    allow = set(tomllib.loads(deny_file.read_text(encoding="utf-8"))["licenses"]["allow"])
+    licences = tomllib.loads(deny_file.read_text(encoding="utf-8"))["licenses"]
+    allow = set(licences["allow"])
+    exceptions = {}
+    for exception in licences.get("exceptions", []):
+        name, _, version = exception.get("crate", exception.get("name", "")).partition("@")
+        exceptions.setdefault((name, version or None), set()).update(exception["allow"])
     if metadata_file is None:
         run = subprocess.run(
-            ["cargo", "metadata", "--locked", "--format-version", "1"],
+            ["cargo", "metadata", "--locked", "--format-version", "1", *cargo_args],
             cwd=ROOT,
             capture_output=True,
             check=False,
@@ -124,7 +139,10 @@ def main(argv):
             problems.append(f"{name}: no SPDX licence expression")
             continue
         try:
-            if not allowed(expression, allow):
+            extra = exceptions.get((package["name"], None), set()) | exceptions.get(
+                (package["name"], package["version"]), set()
+            )
+            if not allowed(expression, allow | extra):
                 problems.append(f"{name}: {expression} is not allowed")
         except Malformed:
             problems.append(f"{name}: cannot read the licence expression {expression!r}")

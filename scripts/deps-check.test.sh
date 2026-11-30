@@ -13,6 +13,10 @@ cp "$root/crates/tableprims/Cargo.toml" "$scratch/crates/tableprims/Cargo.toml"
 cp "$root/crates/tableprims-cli/Cargo.toml" "$scratch/crates/tableprims-cli/Cargo.toml"
 cp "$root/crates/tableprims-xlsx/Cargo.toml" "$scratch/crates/tableprims-xlsx/Cargo.toml"
 cp "$root/Cargo.lock" "$scratch/Cargo.lock"
+# The fuzz crate, which the guard checks as its own workspace.
+mkdir -p "$scratch/fuzz"
+cp -R "$root/fuzz/Cargo.toml" "$root/fuzz/Cargo.lock" "$root/fuzz/src" "$root/fuzz/fuzz_targets" "$root/fuzz/tests" "$scratch/fuzz/"
+cp "$scratch/fuzz/Cargo.toml" "$scratch/fuzz.toml"
 mkdir -p "$scratch/scripts"
 cp "$root/scripts/deps-check.sh" "$scratch/scripts/"
 manifest="$scratch/crates/tableprims-cli/Cargo.toml"
@@ -46,6 +50,18 @@ refused $'[target.\'cfg(unix)\'.dependencies.someprims]\nversion = "1"'
 refused $'[dev_dependencies.other-prims]\nversion = "1"'
 refused $'[build_dependencies.rsfulmen]\nversion = "1"'
 refused $'[target.\'cfg(unix)\'.dev_dependencies.someprims]\nversion = "1"'
+# A prim declared by the fuzz crate is refused too, and named as the fuzz
+# crate's. The other manifests are restored first, so that nothing else can
+# fail the check.
+restore
+check || { cat "$scratch/out" >&2; echo 'error: restored tree refused' >&2; exit 1; }
+printf '%s\n' '[dev-dependencies.other-prims]' 'version = "1"' >>"$scratch/fuzz/Cargo.toml"
+if check; then
+	echo 'error: accepted a prim in the fuzz crate' >&2
+	exit 1
+fi
+grep -q '^fuzz/Cargo.toml: \[dev-dependencies\] other-prims$' "$scratch/out" || { echo 'error: fuzz crate refused for another reason' >&2; cat "$scratch/out" >&2; exit 1; }
+cp "$scratch/fuzz.toml" "$scratch/fuzz/Cargo.toml"
 # The resolved graph cannot be read (a lockfile that no longer matches): the
 # check fails rather than skipping the graph.
 cp "$scratch/cli.toml" "$manifest"

@@ -26,7 +26,7 @@ def own(name):
 # *prims crate or on rsfulmen, by package name, in any workspace manifest,
 # other than the allowed pair where it is allowed.
 shopt -s nullglob
-manifests=(Cargo.toml crates/*/Cargo.toml bindings/*/Cargo.toml)
+manifests=(Cargo.toml crates/*/Cargo.toml bindings/*/Cargo.toml fuzz/Cargo.tom[l])
 shopt -u nullglob
 if ! python3 -I -c "${rules}"'
 import sys, tomllib
@@ -71,7 +71,7 @@ then
 fi
 # The resolved graph (every edge kind). Failing to read it fails the check.
 shopt -s nullglob
-meta_manifests=(Cargo.toml bindings/*/Cargo.toml)
+meta_manifests=(Cargo.toml bindings/*/Cargo.toml fuzz/Cargo.tom[l])
 shopt -u nullglob
 for manifest in ${meta_manifests[@]+"${meta_manifests[@]}"}; do
   if ! metadata="$(cargo metadata --manifest-path "${manifest}" --locked --format-version 1 2>/dev/null)"; then
