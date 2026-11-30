@@ -38,4 +38,28 @@ for bad in 'GPL-3.0' 'MIT AND GPL-3.0' 'GPL-2.0 WITH Classpath-exception-2.0' 'M
 		exit 1
 	fi
 done
+# A licence outside the allow list is allowed only for the package an
+# exception names, and only for the release it names when it names one.
+graph 'MIT AND NCSA'
+if check --metadata "$scratch/graph.json"; then
+	echo 'error: accepted NCSA without an exception' >&2
+	exit 1
+fi
+printf '[licenses]\nallow = ["MIT"]\nexceptions = [{ name = "dep", allow = ["NCSA"] }]\n' >"$scratch/deny.toml"
+check --metadata "$scratch/graph.json" --deny "$scratch/deny.toml" ||
+	{ cat "$scratch/out" >&2; echo 'error: refused a licence its exception allows' >&2; exit 1; }
+printf '[licenses]\nallow = ["MIT"]\nexceptions = [{ crate = "dep@1.0.0", allow = ["NCSA"] }]\n' >"$scratch/deny.toml"
+check --metadata "$scratch/graph.json" --deny "$scratch/deny.toml" ||
+	{ cat "$scratch/out" >&2; echo 'error: refused a licence its release-bound exception allows' >&2; exit 1; }
+for other in '{ name = "other", allow = ["NCSA"] }' '{ crate = "other@1.0.0", allow = ["NCSA"] }' \
+	'{ crate = "dep@1.0.1", allow = ["NCSA"] }'; do
+	printf '[licenses]\nallow = ["MIT"]\nexceptions = [%s]\n' "$other" >"$scratch/deny.toml"
+	if check --metadata "$scratch/graph.json" --deny "$scratch/deny.toml"; then
+		echo "error: an exception for another package or release allowed the licence: $other" >&2
+		exit 1
+	fi
+done
+# The fuzz crate's graph, every optional dependency included.
+check --manifest-path "$root/fuzz/Cargo.toml" --all-features --deny "$root/fuzz/deny.toml" ||
+	{ cat "$scratch/out" >&2; echo 'error: the fuzz graph was refused' >&2; exit 1; }
 echo 'licenses-check controls: ok'

@@ -23,6 +23,7 @@ TABLEBOLT := target/debug/tablebolt
 .PHONY: all help check check-platform precommit prepush pr-final fmt fmt-check lint lint-yaml lint-workflows \
         test smoke check-go test-go test-go-race msrv-check deps-check deps-check-test deny surface-scan content-check licenses-check surface-tests \
         workflow-pin release-tooling-test checklist-targets binary64-vectors-check doctor doctor-test release-ceremony-test \
+        fuzz-seeds fuzz-seeds-check fuzz-lock-check fuzz-replay fuzz-differential fuzz-lint fuzz-tooling-test \
         release-export-pin release-validate-pin release-insert-anchors release-github-preflight \
         release-preflight release-prepare-tag-message release-tag release-push-tag release-verify-tag \
         release-verify-remote-tag release-record-anchor version version-check version-sync version-set \
@@ -33,9 +34,9 @@ all: check
 help: ## Show available targets
 	@awk 'BEGIN{FS=":.*## "} /^[a-z][a-z0-9-]*:.*## /{printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-check-platform: fmt-check lint test check-go test-go smoke deps-check content-check licenses-check surface-tests checklist-targets version-check binary64-vectors-check ## Platform-native subset of check (no cargo-deny or PyYAML required)
+check-platform: fmt-check lint test check-go test-go smoke deps-check content-check licenses-check surface-tests checklist-targets version-check binary64-vectors-check fuzz-seeds-check fuzz-lock-check ## Platform-native subset of check (no cargo-deny or PyYAML required)
 
-check: check-platform test-go-race workflow-pin release-tooling-test deny ## Everything CI runs on one host
+check: check-platform test-go-race workflow-pin release-tooling-test deny fuzz-lint fuzz-replay fuzz-differential fuzz-tooling-test ## Everything CI runs on one host
 	@echo "[ok] check"
 
 precommit: fmt-check lint ## Fast pre-commit gate
@@ -62,8 +63,9 @@ surface-scan: ## Public-surface scan (tree, commit messages, PR text, branch) wh
 content-check: ## Refuse local paths, private keys, tokens and commit markers in tracked files
 	@$(PYTHON) -I -B scripts/content-check.py
 
-licenses-check: ## Licence of every package in the resolved graph, dev-dependencies included
+licenses-check: ## Licence of every package in the resolved graph, dev-dependencies included, and of the fuzz crate's graph
 	@$(PYTHON) -I -B scripts/licenses-check.py
+	@$(PYTHON) -I -B scripts/licenses-check.py --manifest-path fuzz/Cargo.toml --all-features --deny fuzz/deny.toml
 	@PYTHON=$(PYTHON) scripts/licenses-check.test.sh
 
 surface-tests: ## Controls for content-check and the surface scan (the scan suite skips without limensafe)
@@ -82,6 +84,35 @@ checklist-targets: ## Every make target named in RELEASE_CHECKLIST.md exists
 
 release-tooling-test: ## Controls for the release tooling (synthetic; no keys or credentials)
 	@PYTHON=$(PYTHON) scripts/release-workflow-pin.test.sh
+
+# Fuzzing (see fuzz/README.md). Public CI replays committed inputs only and
+# never mutates; mutation runs on private hosts.
+FUZZ_TARGET_DIR := $(CURDIR)/target/fuzz-check
+
+fuzz-seeds: ## Regenerate fuzz/seeds from the vendored vectors
+	@$(PYTHON) -I -B scripts/fuzz-seeds.py
+
+fuzz-seeds-check: ## fuzz/seeds matches what scripts/fuzz-seeds.py derives
+	@$(PYTHON) -I -B scripts/fuzz-seeds.py --check
+
+fuzz-lock-check: ## fuzz/Cargo.lock resolves the workspace's versions; only libfuzzer-sys adds packages
+	@$(PYTHON) -I -B scripts/fuzz-lock-check.py
+
+fuzz-replay: ## Every fuzz target over the committed seeds, Go and Rust, without mutation
+	@PYTHON=$(PYTHON) scripts/fuzz-replay.sh
+
+fuzz-differential: ## Rust/Go differential over the committed seeds
+	@$(PYTHON) -I -B scripts/fuzz-differential.py
+
+fuzz-lint: ## The fuzz crate: clippy (libFuzzer feature included), cargo-deny, deny.toml in step
+	CARGO_TARGET_DIR=$(FUZZ_TARGET_DIR) $(CARGO) clippy --locked --manifest-path fuzz/Cargo.toml --all-targets --all-features -- -D warnings
+	cd fuzz && $(CARGO) deny --all-features --locked check
+	@$(PYTHON) -I -B scripts/fuzz-deny-check.py
+
+fuzz-tooling-test: ## Controls for fuzz-replay, the differential's comparison and the lockfile check
+	@PYTHON=$(PYTHON) scripts/fuzz-replay.test.sh
+	@PYTHON=$(PYTHON) scripts/fuzz-differential.test.sh
+	@PYTHON=$(PYTHON) scripts/fuzz-lock-check.test.sh
 
 # The doctor reports maintainer host tools; its controls stub them on PATH with
 # symlinks, so they run on maintainer hosts (prepush), not on Windows CI.
@@ -196,10 +227,12 @@ doctor: ## Report host tool versions against the recommended minimums (DOCTOR_SC
 
 fmt: ## Format Rust and Go sources
 	$(CARGO) fmt --all
+	$(CARGO) fmt --manifest-path fuzz/Cargo.toml
 	gofmt -w table
 
 fmt-check: ## Check formatting
 	$(CARGO) fmt --all -- --check
+	$(CARGO) fmt --manifest-path fuzz/Cargo.toml -- --check
 
 lint: ## Clippy with warnings denied
 	$(CARGO) clippy --locked --workspace --all-targets -- -D warnings

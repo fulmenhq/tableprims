@@ -17,4 +17,5 @@ accepts it; see
 | [DDR-0004](DDR-0004-tabular-exchange-standard.md) | The Tabular Exchange Standard governs the table model and the documents | accepted |
 | [PDR-0001](PDR-0001-independent-expected-results.md) | Expected results are authored independently of the implementation | accepted |
 | [PDR-0002](PDR-0002-decision-records-and-upstream-references.md) | How decisions are recorded and how upstream material is referenced | accepted |
+| [PDR-0003](PDR-0003-fuzzing-support.md) | Fuzz targets live in the repository; public CI replays, mutation runs privately | accepted |
 | [SecDR-0001](SecDR-0001-untrusted-input-and-dependencies.md) | Inputs are untrusted and bounded; dependencies are permissive and offline | accepted |

@@ -1,0 +1,75 @@
+# Fuzz targets for the Rust twin. Not published and not a member of the
+# repository's workspace: the published crates never depend on
+# libfuzzer-sys. The empty [workspace] table makes this crate its own
+# workspace, resolved with fuzz/Cargo.lock. See README.md.
+[package]
+name = "tableprims-fuzz"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.88.0"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[features]
+# The libFuzzer binaries need this; the stable replay and the outcome driver
+# do not.
+libfuzzer = ["dep:libfuzzer-sys"]
+
+[dependencies]
+libfuzzer-sys = { version = "=0.4.13", optional = true }
+tableprims = { path = "../crates/tableprims" }
+tableprims-xlsx = { path = "../crates/tableprims-xlsx" }
+
+[lib]
+name = "tableprims_fuzz"
+path = "src/lib.rs"
+
+[[bin]]
+name = "outcomes"
+path = "src/bin/outcomes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "values"
+path = "fuzz_targets/values.rs"
+test = false
+doc = false
+bench = false
+required-features = ["libfuzzer"]
+
+[[bin]]
+name = "quantize"
+path = "fuzz_targets/quantize.rs"
+test = false
+doc = false
+bench = false
+required-features = ["libfuzzer"]
+
+[[bin]]
+name = "documents"
+path = "fuzz_targets/documents.rs"
+test = false
+doc = false
+bench = false
+required-features = ["libfuzzer"]
+
+[[bin]]
+name = "rows"
+path = "fuzz_targets/rows.rs"
+test = false
+doc = false
+bench = false
+required-features = ["libfuzzer"]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+debug = 1

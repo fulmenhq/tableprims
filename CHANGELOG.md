@@ -6,6 +6,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Fuzz targets for both implementations: `values`, `quantize`, `documents`
+  and `rows`, each with the same input layout, properties and outcome in
+  Rust (`fuzz/`, outside the workspace) and Go (`table/fuzz_test.go`). Seeds
+  under `fuzz/seeds/` are derived from the vendored vectors. `make
+  fuzz-replay` runs every target over them without mutation and `make
+  fuzz-differential` compares the twins' outcomes; both are part of `make
+  check`. See `fuzz/README.md` and
+  [PDR-0003](docs/decisions/PDR-0003-fuzzing-support.md).
+
+### Changed
+
+- `scripts/licenses-check.py` applies a `deny.toml` licence exception to the
+  package it names and can check another manifest's graph.
+
 ## [0.1.1] - 2026-11-26
 
 ### Added

@@ -1,0 +1,4 @@
+# Nightly toolchain for building the libFuzzer targets on a private host only.
+# Nothing that ships is built with it, and public CI does not use it.
+channel nightly-2026-10-31
+commit-hash 92b5b8c87c61b20adc9001b41baf587634a74734
